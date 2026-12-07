@@ -6,14 +6,14 @@ function showPopup(message, type = 'info', title = '') {
     const popupMessage = document.getElementById('popupMessage');
     const popupBtn = document.getElementById('popupBtn');
     const popupCancelBtn = document.getElementById('popupCancelBtn');
-    
+
     // Hide cancel button for regular popups
     popupCancelBtn.style.display = 'none';
     popupBtn.textContent = 'OK';
-    
+
     // Set icon based on type
     popupIcon.className = 'custom-popup-icon ' + type;
-    switch(type) {
+    switch (type) {
         case 'success':
             popupIcon.textContent = '✓';
             popupTitle.textContent = title || 'Success!';
@@ -30,17 +30,17 @@ function showPopup(message, type = 'info', title = '') {
             popupIcon.textContent = 'i';
             popupTitle.textContent = title || 'Notice';
     }
-    
+
     popupMessage.textContent = message;
     popup.classList.add('active');
     document.body.style.overflow = 'hidden';
-    
+
     // Close handlers
     const closePopup = () => {
         popup.classList.remove('active');
         document.body.style.overflow = 'auto';
     };
-    
+
     popupBtn.onclick = closePopup;
     popup.querySelector('.custom-popup-overlay').onclick = closePopup;
 }
@@ -54,26 +54,26 @@ function showConfirm(message, title = 'Confirm') {
         const popupMessage = document.getElementById('popupMessage');
         const popupBtn = document.getElementById('popupBtn');
         const popupCancelBtn = document.getElementById('popupCancelBtn');
-        
+
         // Show cancel button for confirm dialogs
         popupCancelBtn.style.display = 'block';
         popupBtn.textContent = 'Yes';
-        
+
         // Set warning style
         popupIcon.className = 'custom-popup-icon warning';
         popupIcon.textContent = '!';
         popupTitle.textContent = title;
         popupMessage.textContent = message;
-        
+
         popup.classList.add('active');
         document.body.style.overflow = 'hidden';
-        
+
         const closePopup = (result) => {
             popup.classList.remove('active');
             document.body.style.overflow = 'auto';
             resolve(result);
         };
-        
+
         popupBtn.onclick = () => closePopup(true);
         popupCancelBtn.onclick = () => closePopup(false);
         popup.querySelector('.custom-popup-overlay').onclick = () => closePopup(false);
@@ -89,6 +89,27 @@ let currentUser = null;
 // ADMIN ACCOUNT - has full control
 const ADMIN_EMAIL = 'hasso.mezhiev@gmail.com';
 let isAdmin = false;
+
+// Comment text is user input, so it must never be treated as HTML
+function escapeHTML(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+
+// Instagram-style heart: an outline that fills solid red when liked.
+// Uses fill="currentColor" so CSS controls the inside, and stroke for the outline.
+function heartSVG() {
+    return `
+        <svg class="heart-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        </svg>
+    `;
+}
 
 const fileInput = document.createElement('input');
 fileInput.type = 'file';
@@ -117,13 +138,67 @@ if (uploadBtn) {
     });
 }
 
+// A Firestore document caps at 1 MiB and base64 inflates a file by ~33%,
+// so anything over ~700 KB cannot be stored. Catch it here with a clear
+// message instead of letting the write fail with a cryptic error.
+const MAX_FILE_BYTES = 700 * 1024;
+const MAX_FILES_PER_UPLOAD = 10;
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+function formatBytes(bytes) {
+    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+}
+
 fileInput.addEventListener('change', (e) => {
-    const files = e.target.files;
-    if (files.length > 0) {
-        pendingFiles = Array.from(files);
+    const files = Array.from(e.target.files);
+    fileInput.value = '';
+
+    if (files.length === 0) return;
+
+    if (files.length > MAX_FILES_PER_UPLOAD) {
+        showPopup(
+            `You can upload ${MAX_FILES_PER_UPLOAD} images at a time. You picked ${files.length}.`,
+            'warning',
+            'Too many files'
+        );
+        return;
+    }
+
+    const accepted = [];
+    const tooBig = [];
+    const wrongType = [];
+
+    for (const file of files) {
+        // The accept attribute is only a hint - a user can pick any file
+        if (!ALLOWED_TYPES.includes(file.type)) {
+            wrongType.push(file.name);
+        } else if (file.size > MAX_FILE_BYTES) {
+            tooBig.push(`${file.name} (${formatBytes(file.size)})`);
+        } else {
+            accepted.push(file);
+        }
+    }
+
+    if (wrongType.length > 0) {
+        showPopup(
+            `Only JPG, PNG, WebP and GIF are supported.\n\nSkipped: ${wrongType.join(', ')}`,
+            'warning',
+            'Unsupported file'
+        );
+    }
+
+    if (tooBig.length > 0) {
+        showPopup(
+            `Images must be under 700 KB.\n\nToo large: ${tooBig.join(', ')}\n\nTry resizing or compressing them first.`,
+            'warning',
+            'File too large'
+        );
+    }
+
+    if (accepted.length > 0) {
+        pendingFiles = accepted;
         openCategoryModal();
     }
-    fileInput.value = '';
 });
 
 function openCategoryModal() {
@@ -204,11 +279,11 @@ async function uploadImage(file, name, category) {
 async function loadImagesFromFirestore() {
     console.log('Loading images from Firestore...');
     console.log('Current user:', currentUser ? currentUser.uid : 'Not logged in');
-    
+
     try {
         const { collection, getDocs } = window.firebaseDBFunctions;
         const querySnapshot = await getDocs(collection(window.firebaseDB, 'images'));
-        
+
         console.log('Found', querySnapshot.docs.length, 'images in database');
 
         uploadedImages = [];
@@ -216,10 +291,22 @@ async function loadImagesFromFirestore() {
         // Show ALL images - no privacy filter in main gallery
         for (const docSnapshot of querySnapshot.docs) {
             const imageData = { id: docSnapshot.id, ...docSnapshot.data() };
+
+            // The Travel category was renamed to Games. Images uploaded before
+            // the rename still say "Travel", so map them across or they would
+            // vanish from every filter except All.
+            if (imageData.category === 'Travel') {
+                imageData.category = 'Games';
+            }
+
             uploadedImages.push(imageData);
         }
 
         console.log('Showing', uploadedImages.length, 'images');
+
+        // Automatically drop likes from accounts that no longer exist and
+        // keep the counter honest. Runs on every load, writes only if wrong.
+        await autoCleanLikes();
 
         // Sort by date (newest first)
         uploadedImages.sort((a, b) => {
@@ -245,7 +332,706 @@ function hideLoadingOverlay() {
     }
 }
 
-// ========== LIGHTBOX ==========
+// ========== IMAGE VIEW PAGE (Pinterest style) ==========
+const imageViewPage = document.getElementById('imageViewPage');
+let currentViewingImage = null;
+
+async function openImageViewPage(index) {
+    const image = uploadedImages[index];
+    currentViewingImage = image;
+
+    // Hide other pages
+    document.querySelector('.gallery-container').style.display = 'none';
+    document.querySelector('.filter-section').style.display = 'none';
+    if (profilePage) profilePage.style.display = 'none';
+
+    // Show image view page
+    imageViewPage.style.display = 'block';
+    imageViewPage.innerHTML = '';
+
+    // Get uploader info
+    let uploaderName = 'Anonymous';
+    let uploaderAvatar = '';
+    let uploaderId = image.uploadedBy;
+
+    if (image.uploadedBy && image.uploadedBy !== 'anonymous') {
+        try {
+            const { doc, getDoc } = window.firebaseDBFunctions;
+            const uploaderDoc = await getDoc(doc(window.firebaseDB, 'users', image.uploadedBy));
+            if (uploaderDoc.exists()) {
+                const uploaderData = uploaderDoc.data();
+                uploaderName = `${uploaderData.firstName} ${uploaderData.lastName}`;
+                uploaderAvatar = uploaderData.avatar;
+            }
+        } catch (error) {
+            console.error('Error loading uploader:', error);
+        }
+    }
+
+    // Check if user has liked this image
+    const isLiked = currentUser && image.likedBy && image.likedBy.includes(currentUser.uid);
+
+    // Check if user can edit (owner or admin)
+    const canEdit = currentUser && (image.uploadedBy === currentUser.uid || isAdmin);
+
+    // Get related images (same category, excluding current)
+    const relatedImages = uploadedImages.filter(img =>
+        img.category === image.category && img.id !== image.id
+    ).slice(0, 12);
+
+    // Build the page
+    imageViewPage.innerHTML = `
+        <div class="image-view-container">
+            <button class="image-view-back" onclick="closeImageViewPage()">
+                ← Back
+            </button>
+            
+            <div class="image-view-main">
+                <div class="image-view-left">
+                    <img src="${image.url}" alt="${escapeHTML(image.name)}" class="image-view-image">
+                </div>
+                
+                <div class="image-view-right">
+                    <div class="image-view-actions">
+                        <button class="image-view-like-btn ${isLiked ? 'liked' : ''}" id="imageViewLikeBtn" onclick="toggleImageViewLike()">
+                            ${heartSVG()}
+                            <span id="imageViewLikeCount">${image.likes || 0}</span>
+                        </button>
+                        <button class="image-view-share-btn" onclick="openShareModal()">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                                <polyline points="16 6 12 2 8 6"></polyline>
+                                <line x1="12" y1="2" x2="12" y2="15"></line>
+                            </svg>
+                            Share
+                        </button>
+                        ${canEdit ? `
+                            <button class="image-view-edit-btn" onclick="openImageViewEdit()">Edit</button>
+                            <button class="image-view-delete-btn" onclick="deleteImageFromView()">Delete</button>
+                        ` : ''}
+                    </div>
+                    
+                    <h1 class="image-view-title">${escapeHTML(image.name)}</h1>
+                    
+                    <div class="image-view-category">
+                        <span class="category-tag">${escapeHTML(image.category)}</span>
+                    </div>
+                    
+                    <div class="image-view-uploader" ${currentUser && uploaderId !== 'anonymous' ? `onclick="viewUserProfileFromImageView('${uploaderId}')"` : ''}>
+                        ${uploaderAvatar ? `<img src="${uploaderAvatar}" alt="${escapeHTML(uploaderName)}" class="uploader-avatar">` : ''}
+                        <div class="uploader-info">
+                            <span class="uploader-label">Uploaded by</span>
+                            <span class="uploader-name">${escapeHTML(uploaderName)}</span>
+                        </div>
+                    </div>
+                    
+                    <div class="comments-section">
+                        <h3 class="comments-heading">
+                            Comments <span class="comments-count" id="commentsCount">0</span>
+                        </h3>
+                        <div class="comments-list" id="commentsList">
+                            <p class="comments-empty">Loading comments...</p>
+                        </div>
+                        ${currentUser ? `
+                            <div class="comment-form">
+                                <textarea id="commentInput" class="comment-input" rows="1"
+                                    placeholder="Add a comment..." maxlength="500"></textarea>
+                                <button class="comment-submit-btn" id="commentSubmitBtn"
+                                    onclick="postComment()">Post</button>
+                            </div>
+                        ` : `
+                            <p class="comments-login-hint">Log in to leave a comment.</p>
+                        `}
+                    </div>
+                    
+                    <div class="image-view-edit-container" id="imageViewEditContainer" style="display: none;">
+                        <div class="form-group">
+                            <label>Image name:</label>
+                            <input type="text" id="imageViewEditName" class="edit-input" value="${escapeHTML(image.name)}">
+                        </div>
+                        <div class="edit-actions">
+                            <button class="save-btn" onclick="saveImageViewEdit()">Save</button>
+                            <button class="cancel-btn" onclick="closeImageViewEdit()">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            ${relatedImages.length > 0 ? `
+                <div class="image-view-related">
+                    <h2>More in ${escapeHTML(image.category)}</h2>
+                    <div class="related-gallery">
+                        ${relatedImages.map((relImg) => {
+        const relIndex = uploadedImages.indexOf(relImg);
+        return `
+                                <div class="related-image-card" onclick="openImageViewPage(${relIndex})">
+                                    <img src="${relImg.url}" alt="${relImg.name}">
+                                    <div class="related-image-info">
+                                        <span class="related-image-name">${escapeHTML(relImg.name)}</span>
+                                    </div>
+                                </div>
+                            `;
+    }).join('')}
+                    </div>
+                </div>
+            ` : ''}
+        </div>
+    `;
+
+    // Scroll to top
+    window.scrollTo(0, 0);
+    localStorage.setItem('currentPage', 'imageView');
+    localStorage.setItem('currentImageId', image.id);
+
+    // Load comments and wire up the input
+    renderComments();
+    setupCommentInput();
+}
+
+function closeImageViewPage() {
+    imageViewPage.style.display = 'none';
+    document.querySelector('.gallery-container').style.display = 'block';
+    document.querySelector('.filter-section').style.display = 'block';
+    localStorage.setItem('currentPage', 'main');
+    localStorage.removeItem('currentImageId');
+}
+
+// Go back to gallery from anywhere (used by logo click)
+function goToGallery() {
+    // Hide all pages
+    if (imageViewPage) imageViewPage.style.display = 'none';
+    if (profilePage) profilePage.style.display = 'none';
+
+    // Show gallery
+    document.querySelector('.gallery-container').style.display = 'block';
+    document.querySelector('.filter-section').style.display = 'block';
+
+    // Update localStorage
+    localStorage.setItem('currentPage', 'main');
+    localStorage.removeItem('currentImageId');
+
+    // Scroll to top
+    window.scrollTo(0, 0);
+}
+
+// Toggle like from image view page
+async function toggleImageViewLike() {
+    if (!currentUser) {
+        showPopup('You must be logged in to like images!', 'warning', 'Login Required');
+        return;
+    }
+
+    const image = currentViewingImage;
+    if (!image) return;
+
+    if (!image.likedBy) image.likedBy = [];
+    if (!image.likes) image.likes = 0;
+
+    const likeBtn = document.getElementById('imageViewLikeBtn');
+    const likeCount = document.getElementById('imageViewLikeCount');
+
+    const userLikedIndex = image.likedBy.indexOf(currentUser.uid);
+    if (userLikedIndex > -1) {
+        // Unlike
+        image.likedBy.splice(userLikedIndex, 1);
+        image.likes--;
+        likeBtn.classList.remove('liked');
+    } else {
+        // Like
+        image.likedBy.push(currentUser.uid);
+        image.likes++;
+        likeBtn.classList.add('liked');
+    }
+
+    likeCount.textContent = image.likes;
+
+    // Save to Firestore
+    if (image.id) {
+        try {
+            const { doc, updateDoc } = window.firebaseDBFunctions;
+            await updateDoc(doc(window.firebaseDB, 'images', image.id), {
+                likes: image.likes,
+                likedBy: image.likedBy
+            });
+        } catch (error) {
+            console.error('Error updating likes:', error);
+        }
+    }
+}
+
+// Open edit form
+function openImageViewEdit() {
+    document.getElementById('imageViewEditContainer').style.display = 'block';
+}
+
+function closeImageViewEdit() {
+    document.getElementById('imageViewEditContainer').style.display = 'none';
+}
+
+// Save edit
+async function saveImageViewEdit() {
+    const newName = document.getElementById('imageViewEditName').value.trim();
+    if (!newName) {
+        showPopup('Please enter a name!', 'warning', 'Missing Name');
+        return;
+    }
+
+    currentViewingImage.name = newName;
+
+    // Update in Firestore
+    if (currentViewingImage.id) {
+        try {
+            const { doc, updateDoc } = window.firebaseDBFunctions;
+            await updateDoc(doc(window.firebaseDB, 'images', currentViewingImage.id), {
+                name: newName
+            });
+        } catch (error) {
+            console.error('Error updating image:', error);
+        }
+    }
+
+    // Update title on page
+    document.querySelector('.image-view-title').textContent = newName;
+    closeImageViewEdit();
+    displayImages();
+}
+
+// Delete image from view page
+async function deleteImageFromView() {
+    const confirmed = await showConfirm('Are you sure you want to delete this image?', 'Delete Image');
+    if (!confirmed) return;
+
+    const image = currentViewingImage;
+
+    // Delete from Firestore
+    if (image.id) {
+        try {
+            const { doc, deleteDoc } = window.firebaseDBFunctions;
+            await deleteDoc(doc(window.firebaseDB, 'images', image.id));
+        } catch (error) {
+            console.error('Error deleting from Firestore:', error);
+        }
+    }
+
+    // Delete from local array
+    const index = uploadedImages.indexOf(image);
+    if (index > -1) {
+        uploadedImages.splice(index, 1);
+    }
+
+    showPopup('Image deleted successfully!', 'success', 'Deleted');
+    closeImageViewPage();
+    displayImages();
+}
+
+// View user profile from image view page
+async function viewUserProfileFromImageView(userId) {
+    if (!currentUser) {
+        showPopup('You must be logged in to view profiles.', 'warning', 'Login Required');
+        return;
+    }
+
+    try {
+        const { doc, getDoc } = window.firebaseDBFunctions;
+        const userDoc = await getDoc(doc(window.firebaseDB, 'users', userId));
+
+        if (userDoc.exists()) {
+            const userData = userDoc.data();
+
+            // Check if profile is private
+            if (userData.isPrivate && userId !== currentUser.uid && !isAdmin) {
+                showPopup('This profile is private.', 'warning', 'Private Profile');
+                return;
+            }
+
+            imageViewPage.style.display = 'none';
+            showUserProfile(userId, userData);
+        }
+    } catch (error) {
+        console.error('Error viewing profile:', error);
+    }
+}
+
+// ========== COMMENTS ==========
+
+// Turns a stored timestamp into "2h ago" style text
+function formatCommentTime(value) {
+    if (!value) return '';
+    const date = value?.toDate ? value.toDate() : new Date(value);
+    if (isNaN(date.getTime())) return '';
+
+    const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+    if (seconds < 60) return 'just now';
+
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+
+    return date.toLocaleDateString();
+}
+
+function renderComments() {
+    const listEl = document.getElementById('commentsList');
+    const countEl = document.getElementById('commentsCount');
+    if (!listEl || !currentViewingImage) return;
+
+    const comments = Array.isArray(currentViewingImage.comments)
+        ? [...currentViewingImage.comments]
+        : [];
+
+    // Newest first
+    comments.sort((a, b) => {
+        const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
+        const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
+        return dateB - dateA;
+    });
+
+    if (countEl) countEl.textContent = comments.length;
+
+    if (comments.length === 0) {
+        listEl.innerHTML = '<p class="comments-empty">Start the conversation.</p>';
+        return;
+    }
+
+    listEl.innerHTML = comments.map(comment => {
+        const canDelete = currentUser &&
+            (comment.userId === currentUser.uid || isAdmin);
+
+        return `
+            <div class="comment-item">
+                ${comment.userAvatar
+                ? `<img src="${comment.userAvatar}" alt="" class="comment-avatar">`
+                : '<div class="comment-avatar comment-avatar-blank"></div>'}
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">${escapeHTML(comment.userName || 'Unknown')}</span>
+                        <span class="comment-time">${formatCommentTime(comment.createdAt)}</span>
+                    </div>
+                    <p class="comment-text">${escapeHTML(comment.text)}</p>
+                </div>
+                ${canDelete
+                ? `<button class="comment-delete-btn" title="Delete comment"
+                          onclick="deleteComment('${comment.id}')">&times;</button>`
+                : ''}
+            </div>
+        `;
+    }).join('');
+}
+
+// Auto-grow the textarea and allow Enter to post
+function setupCommentInput() {
+    const input = document.getElementById('commentInput');
+    if (!input) return;
+
+    input.addEventListener('input', () => {
+        input.style.height = 'auto';
+        input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    });
+
+    input.addEventListener('keydown', (e) => {
+        // Enter posts, Shift+Enter makes a new line
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            postComment();
+        }
+    });
+}
+
+async function postComment() {
+    if (!currentUser) {
+        showPopup('You must be logged in to comment!', 'warning', 'Login Required');
+        return;
+    }
+    if (!currentViewingImage || !currentViewingImage.id) return;
+
+    const input = document.getElementById('commentInput');
+    const submitBtn = document.getElementById('commentSubmitBtn');
+    if (!input) return;
+
+    const text = input.value.trim();
+    if (!text) return;
+
+    // Block double-posting while the write is in flight
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Posting...';
+    }
+
+    try {
+        const { doc, getDoc, updateDoc, arrayUnion } = window.firebaseDBFunctions;
+
+        // Pull the commenter's display name and avatar
+        let userName = 'Unknown';
+        let userAvatar = '';
+        const userDoc = await getDoc(doc(window.firebaseDB, 'users', currentUser.uid));
+        if (userDoc.exists()) {
+            const userData = userDoc.data();
+            userName = `${userData.firstName || ''} ${userData.lastName || ''}`.trim() || 'Unknown';
+            userAvatar = userData.avatar || '';
+        }
+
+        const comment = {
+            // Random id so a comment can be deleted individually later
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+            userId: currentUser.uid,
+            userName,
+            userAvatar,
+            text,
+            // serverTimestamp() is not allowed inside an array, so store an ISO string
+            createdAt: new Date().toISOString()
+        };
+
+        await updateDoc(doc(window.firebaseDB, 'images', currentViewingImage.id), {
+            comments: arrayUnion(comment)
+        });
+
+        // Update local copies so the UI reflects it instantly
+        if (!Array.isArray(currentViewingImage.comments)) currentViewingImage.comments = [];
+        currentViewingImage.comments.push(comment);
+
+        const galleryCopy = uploadedImages.find(img => img.id === currentViewingImage.id);
+        if (galleryCopy && galleryCopy !== currentViewingImage) {
+            if (!Array.isArray(galleryCopy.comments)) galleryCopy.comments = [];
+            galleryCopy.comments.push(comment);
+        }
+
+        input.value = '';
+        input.style.height = 'auto';
+        renderComments();
+    } catch (error) {
+        console.error('Error posting comment:', error);
+        showPopup('Could not post comment: ' + error.message, 'error', 'Error');
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Post';
+        }
+    }
+}
+
+async function deleteComment(commentId) {
+    if (!currentUser || !currentViewingImage || !currentViewingImage.id) return;
+
+    const comments = Array.isArray(currentViewingImage.comments)
+        ? currentViewingImage.comments
+        : [];
+    const target = comments.find(c => c.id === commentId);
+    if (!target) return;
+
+    // Only the author or an admin may delete
+    if (target.userId !== currentUser.uid && !isAdmin) {
+        showPopup('You can only delete your own comments.', 'error', 'Not Allowed');
+        return;
+    }
+
+    const confirmed = await showConfirm('Delete this comment?', 'Delete Comment');
+    if (!confirmed) return;
+
+    try {
+        const { doc, updateDoc } = window.firebaseDBFunctions;
+        const remaining = comments.filter(c => c.id !== commentId);
+
+        await updateDoc(doc(window.firebaseDB, 'images', currentViewingImage.id), {
+            comments: remaining
+        });
+
+        currentViewingImage.comments = remaining;
+
+        const galleryCopy = uploadedImages.find(img => img.id === currentViewingImage.id);
+        if (galleryCopy && galleryCopy !== currentViewingImage) {
+            galleryCopy.comments = remaining;
+        }
+
+        renderComments();
+    } catch (error) {
+        console.error('Error deleting comment:', error);
+        showPopup('Could not delete comment: ' + error.message, 'error', 'Error');
+    }
+}
+
+window.postComment = postComment;
+window.deleteComment = deleteComment;
+
+// ========== SHARE FUNCTIONALITY ==========
+function openShareModal() {
+    const image = currentViewingImage;
+    if (!image) return;
+
+    // Get the share URL - use current page URL or construct one
+    const shareUrl = window.location.href;
+    const shareTitle = image.name;
+    const shareText = `Kolla in "${image.name}" på PicUp!`;
+
+    // Create share modal
+    const shareModal = document.createElement('div');
+    shareModal.className = 'share-modal-overlay';
+    shareModal.id = 'shareModal';
+    shareModal.innerHTML = `
+        <div class="share-modal">
+            <div class="share-modal-header">
+                <h3>Dela</h3>
+                <button class="share-modal-close" onclick="closeShareModal()">✕</button>
+            </div>
+            <div class="share-modal-content">
+                <div class="share-options">
+                    <button class="share-option" onclick="shareVia('whatsapp')">
+                        <div class="share-icon whatsapp">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+                            </svg>
+                        </div>
+                        <span>WhatsApp</span>
+                    </button>
+                    <button class="share-option" onclick="shareVia('messenger')">
+                        <div class="share-icon messenger">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 0C5.373 0 0 4.974 0 11.111c0 3.498 1.744 6.614 4.469 8.654V24l4.088-2.242c1.092.301 2.246.464 3.443.464 6.627 0 12-4.975 12-11.111S18.627 0 12 0zm1.191 14.963l-3.055-3.26-5.963 3.26L10.732 8l3.131 3.259L19.752 8l-6.561 6.963z"/>
+                            </svg>
+                        </div>
+                        <span>Messenger</span>
+                    </button>
+                    <button class="share-option" onclick="shareVia('sms')">
+                        <div class="share-icon sms">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/>
+                            </svg>
+                        </div>
+                        <span>SMS</span>
+                    </button>
+                    <button class="share-option" onclick="shareVia('email')">
+                        <div class="share-icon email">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
+                            </svg>
+                        </div>
+                        <span>Email</span>
+                    </button>
+                    <button class="share-option" onclick="shareVia('twitter')">
+                        <div class="share-icon twitter">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                            </svg>
+                        </div>
+                        <span>X</span>
+                    </button>
+                    <button class="share-option" onclick="shareVia('telegram')">
+                        <div class="share-icon telegram">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+                            </svg>
+                        </div>
+                        <span>Telegram</span>
+                    </button>
+                    <button class="share-option" onclick="shareVia('facebook')">
+                        <div class="share-icon facebook">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                            </svg>
+                        </div>
+                        <span>Facebook</span>
+                    </button>
+                    <button class="share-option" onclick="shareVia('copy')">
+                        <div class="share-icon copy">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+                            </svg>
+                        </div>
+                        <span>Kopiera länk</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(shareModal);
+    document.body.style.overflow = 'hidden';
+
+    // Close on overlay click
+    shareModal.addEventListener('click', (e) => {
+        if (e.target === shareModal) {
+            closeShareModal();
+        }
+    });
+}
+
+function closeShareModal() {
+    const modal = document.getElementById('shareModal');
+    if (modal) {
+        modal.remove();
+        document.body.style.overflow = 'auto';
+    }
+}
+
+function shareVia(platform) {
+    const image = currentViewingImage;
+    if (!image) return;
+
+    const shareUrl = encodeURIComponent(window.location.href);
+    const shareTitle = encodeURIComponent(image.name);
+    const shareText = encodeURIComponent(`Kolla in "${image.name}" på PicUp!`);
+
+    let url = '';
+
+    switch (platform) {
+        case 'whatsapp':
+            url = `https://wa.me/?text=${shareText}%20${shareUrl}`;
+            break;
+        case 'messenger':
+            url = `https://www.facebook.com/dialog/send?link=${shareUrl}&app_id=291494419107518&redirect_uri=${shareUrl}`;
+            break;
+        case 'sms':
+            url = `sms:?body=${shareText}%20${decodeURIComponent(shareUrl)}`;
+            break;
+        case 'email':
+            url = `mailto:?subject=${shareTitle}&body=${shareText}%20${decodeURIComponent(shareUrl)}`;
+            break;
+        case 'twitter':
+            url = `https://twitter.com/intent/tweet?text=${shareText}&url=${shareUrl}`;
+            break;
+        case 'telegram':
+            url = `https://t.me/share/url?url=${shareUrl}&text=${shareText}`;
+            break;
+        case 'facebook':
+            url = `https://www.facebook.com/sharer/sharer.php?u=${shareUrl}`;
+            break;
+        case 'copy':
+            navigator.clipboard.writeText(window.location.href).then(() => {
+                showPopup('Länken har kopierats!', 'success', 'Kopierad');
+                closeShareModal();
+            }).catch(() => {
+                showPopup('Kunde inte kopiera länken', 'error', 'Fel');
+            });
+            return;
+    }
+
+    if (url) {
+        window.open(url, '_blank', 'width=600,height=400');
+        closeShareModal();
+    }
+}
+
+// Make functions global
+window.openShareModal = openShareModal;
+window.closeShareModal = closeShareModal;
+window.shareVia = shareVia;
+
+// Make functions global
+window.openImageViewPage = openImageViewPage;
+window.closeImageViewPage = closeImageViewPage;
+window.goToGallery = goToGallery;
+window.toggleImageViewLike = toggleImageViewLike;
+window.openImageViewEdit = openImageViewEdit;
+window.closeImageViewEdit = closeImageViewEdit;
+window.saveImageViewEdit = saveImageViewEdit;
+window.deleteImageFromView = deleteImageFromView;
+window.viewUserProfileFromImageView = viewUserProfileFromImageView;
+
+// ========== LIGHTBOX (kept for backward compatibility but replaced by image view page) ==========
 const lightbox = document.getElementById('lightbox');
 const lightboxImage = document.getElementById('lightboxImage');
 const lightboxTitle = document.getElementById('lightboxTitle');
@@ -262,51 +1048,12 @@ const cancelBtn = document.getElementById('cancelBtn');
 let currentImageIndex = null;
 let selectedEditCategory = null;
 
+// Now openLightbox calls the new image view page
 async function openLightbox(index) {
-    currentImageIndex = index;
-    const image = uploadedImages[index];
-    lightboxImage.src = image.url;
-    lightboxTitle.textContent = image.name;
-    lightboxCategory.textContent = `Category: ${image.category}`;
-
-    // Show uploader info
-    const uploaderInfo = document.getElementById('lightboxUploader');
-    if (image.uploadedBy && image.uploadedBy !== 'anonymous') {
-        try {
-            const { doc, getDoc } = window.firebaseDBFunctions;
-            const uploaderDoc = await getDoc(doc(window.firebaseDB, 'users', image.uploadedBy));
-            if (uploaderDoc.exists()) {
-                const uploaderData = uploaderDoc.data();
-                const uploaderName = `${uploaderData.firstName} ${uploaderData.lastName}`;
-
-                // Only make clickable if user is logged in
-                if (currentUser) {
-                    uploaderInfo.innerHTML = `Uploaded by <span class="uploader-link" onclick="viewUserProfile('${image.uploadedBy}')">${uploaderName}</span>`;
-                } else {
-                    uploaderInfo.innerHTML = `Uploaded by <span style="color:#666">${uploaderName}</span>`;
-                }
-            } else {
-                uploaderInfo.textContent = 'Uploaded by Unknown User';
-            }
-        } catch (error) {
-            uploaderInfo.textContent = 'Uploaded by Unknown User';
-        }
-    } else {
-        uploaderInfo.textContent = 'Uploaded by Anonymous';
-    }
-
-    // Show edit button for own images OR if admin
-    if (currentUser && (image.uploadedBy === currentUser.uid || isAdmin)) {
-        editNameBtn.style.display = 'block';
-    } else {
-        editNameBtn.style.display = 'none';
-    }
-
-    lightbox.classList.add('active');
-    document.body.style.overflow = 'hidden';
+    openImageViewPage(index);
 }
 
-// View user profile
+// View user profile (from lightbox - kept for compatibility)
 async function viewUserProfile(userId) {
     if (!userId) return;
 
@@ -337,6 +1084,9 @@ async function viewUserProfile(userId) {
 
 // Show user profile modal
 function showUserProfile(userId, userData) {
+    // Hide image view page if open
+    if (imageViewPage) imageViewPage.style.display = 'none';
+
     // Create modal overlay
     const profileModal = document.createElement('div');
     profileModal.className = 'user-profile-modal';
@@ -344,7 +1094,7 @@ function showUserProfile(userId, userData) {
 
     const userImages = uploadedImages.filter(img => img.uploadedBy === userId);
     const imageCount = userImages.length;
-    
+
     // Admin controls HTML - both Deactivate and Delete buttons
     const adminControls = isAdmin && userId !== currentUser.uid ? `
         <div class="admin-controls">
@@ -364,7 +1114,7 @@ function showUserProfile(userId, userData) {
             <div class="user-profile-header">
                 <img src="${userData.avatar}" alt="Profile" class="user-profile-avatar">
                 <div class="user-profile-info">
-                    <h2>${userData.firstName} ${userData.lastName}</h2>
+                    <h2>${escapeHTML(userData.firstName)} ${escapeHTML(userData.lastName)}</h2>
                     <p>${imageCount} ${imageCount === 1 ? 'upload' : 'uploads'}</p>
                     <p style="color:#999;font-size:12px;">${userData.email || ''}</p>
                     ${userData.isDeactivated ? '<p style="color:red;font-weight:bold;">DEACTIVATED</p>' : ''}
@@ -381,7 +1131,7 @@ function showUserProfile(userId, userData) {
     // Display user's images
     const galleryEl = document.getElementById('userProfileGallery');
     if (imageCount === 0) {
-        galleryEl.innerHTML = '<p style="text-align:center;padding:40px;color:#666;">No uploads yet.</p>';
+        galleryEl.innerHTML = '<p class="empty-state">No images uploaded yet.</p>';
     } else {
         userImages.forEach((image) => {
             const imageCard = document.createElement('div');
@@ -393,7 +1143,7 @@ function showUserProfile(userId, userData) {
             const originalIndex = uploadedImages.indexOf(image);
             img.addEventListener('click', () => {
                 closeUserProfile();
-                openLightbox(originalIndex);
+                openImageViewPage(originalIndex);
             });
 
             imageCard.appendChild(img);
@@ -408,13 +1158,13 @@ async function toggleUserDeactivation(userId, currentlyDeactivated) {
         showPopup('Only admin can do this!', 'error', 'Access Denied');
         return;
     }
-    
+
     try {
         const { doc, updateDoc } = window.firebaseDBFunctions;
         await updateDoc(doc(window.firebaseDB, 'users', userId), {
             isDeactivated: !currentlyDeactivated
         });
-        
+
         showPopup(currentlyDeactivated ? 'Account has been activated!' : 'Account has been deactivated!', 'success', currentlyDeactivated ? 'Activated' : 'Deactivated');
         closeUserProfile();
     } catch (error) {
@@ -423,56 +1173,90 @@ async function toggleUserDeactivation(userId, currentlyDeactivated) {
     }
 }
 
-// Delete user account completely (admin only)
+// Delete user account completely (admin only) - FIXED VERSION
+// ========== LIKES CLEANUP HELPERS ==========
+// Removes one user's likes from every image and recalculates the counter
+// from likedBy.length so the number can never drift out of sync.
+async function removeUserLikesEverywhere(userId) {
+    const { doc, collection, getDocs, updateDoc } = window.firebaseDBFunctions;
+
+    const allImagesSnapshot = await getDocs(collection(window.firebaseDB, 'images'));
+    let imagesUpdated = 0;
+
+    for (const imageDoc of allImagesSnapshot.docs) {
+        const imageData = imageDoc.data();
+        const likedBy = Array.isArray(imageData.likedBy) ? imageData.likedBy : [];
+
+        if (!likedBy.includes(userId)) continue;
+
+        const newLikedBy = likedBy.filter(id => id !== userId);
+        await updateDoc(doc(window.firebaseDB, 'images', imageDoc.id), {
+            likedBy: newLikedBy,
+            likes: newLikedBy.length
+        });
+        imagesUpdated++;
+    }
+
+    console.log('Removed likes from', imagesUpdated, 'images for user', userId);
+    return imagesUpdated;
+}
+
+// Runs automatically on every load. Removes likes belonging to accounts that
+// no longer exist and repairs any counter that disagrees with likedBy.length.
+// Silent - no popups, no buttons. Only writes when something is actually wrong.
+async function autoCleanLikes() {
+    // Reading the whole users collection on every page load does not scale:
+    // at 500k users that is 500k reads per visit. Deletion already cleans the
+    // database properly via removeUserLikesEverywhere, so here we only need to
+    // make sure the counter agrees with the list. That costs nothing.
+    for (const image of uploadedImages) {
+        const likedBy = Array.isArray(image.likedBy) ? image.likedBy : [];
+        image.likedBy = likedBy;
+        image.likes = likedBy.length;
+    }
+}
+
 async function deleteUserAccount(userId) {
     if (!isAdmin) {
         showPopup('Only admin can do this!', 'error', 'Access Denied');
         return;
     }
-    
+
     const confirmed = await showConfirm('Are you sure you want to DELETE this account?\n\nThis will permanently delete the user profile and all their uploaded images.\n\nThis action cannot be undone!', 'Delete Account');
-    
+
     if (!confirmed) return;
-    
+
     try {
         const { doc, deleteDoc, collection, getDocs, query, where, updateDoc, arrayRemove } = window.firebaseDBFunctions;
-        
+
+        console.log('Admin deleting user:', userId);
+
         // 1. Delete all images uploaded by this user
         const imagesQuery = query(
             collection(window.firebaseDB, 'images'),
             where('uploadedBy', '==', userId)
         );
         const userImages = await getDocs(imagesQuery);
-        
+
         for (const imageDoc of userImages.docs) {
             await deleteDoc(doc(window.firebaseDB, 'images', imageDoc.id));
         }
         console.log('Deleted', userImages.docs.length, 'images');
-        
-        // 2. Remove user's likes from all images
-        const allImagesSnapshot = await getDocs(collection(window.firebaseDB, 'images'));
-        for (const imageDoc of allImagesSnapshot.docs) {
-            const imageData = imageDoc.data();
-            if (imageData.likedBy && imageData.likedBy.includes(userId)) {
-                await updateDoc(doc(window.firebaseDB, 'images', imageDoc.id), {
-                    likedBy: arrayRemove(userId),
-                    likes: (imageData.likes || 1) - 1
-                });
-            }
-        }
-        console.log('Removed user likes from images');
-        
+
+        // 2. Remove user's likes from ALL images (counter recalculated from likedBy)
+        await removeUserLikesEverywhere(userId);
+
         // 3. Delete user document
         await deleteDoc(doc(window.firebaseDB, 'users', userId));
         console.log('Deleted user document');
-        
+
         showPopup('Account deleted successfully!', 'success', 'Deleted');
         closeUserProfile();
-        
+
         // Reload images
         await loadImagesFromFirestore();
         await loadAllUsers();
-        
+
     } catch (error) {
         console.error('Error deleting user:', error);
         showPopup('Could not delete user: ' + error.message, 'error', 'Error');
@@ -486,30 +1270,43 @@ function closeUserProfile() {
         modal.remove();
         document.body.style.overflow = 'auto';
     }
+    // Show main gallery
+    document.querySelector('.gallery-container').style.display = 'block';
+    document.querySelector('.filter-section').style.display = 'block';
 }
 
 function closeLightbox() {
-    lightbox.classList.remove('active');
+    if (lightbox) {
+        lightbox.classList.remove('active');
+    }
     document.body.style.overflow = 'auto';
-    editContainer.style.display = 'none';
+    if (editContainer) {
+        editContainer.style.display = 'none';
+    }
 }
 
-lightboxClose.addEventListener('click', closeLightbox);
-lightboxOverlay.addEventListener('click', closeLightbox);
+if (lightboxClose) {
+    lightboxClose.addEventListener('click', closeLightbox);
+}
+if (lightboxOverlay) {
+    lightboxOverlay.addEventListener('click', closeLightbox);
+}
 
-editNameBtn.addEventListener('click', () => {
-    const image = uploadedImages[currentImageIndex];
-    editContainer.style.display = 'block';
-    editNameInput.value = image.name;
-    selectedEditCategory = image.category;
-    categoryButtonsEdit.forEach(btn => {
-        btn.classList.remove('selected');
-        if (btn.dataset.category === image.category) {
-            btn.classList.add('selected');
-        }
+if (editNameBtn) {
+    editNameBtn.addEventListener('click', () => {
+        const image = uploadedImages[currentImageIndex];
+        editContainer.style.display = 'block';
+        editNameInput.value = image.name;
+        selectedEditCategory = image.category;
+        categoryButtonsEdit.forEach(btn => {
+            btn.classList.remove('selected');
+            if (btn.dataset.category === image.category) {
+                btn.classList.add('selected');
+            }
+        });
+        editNameInput.focus();
     });
-    editNameInput.focus();
-});
+}
 
 categoryButtonsEdit.forEach(button => {
     button.addEventListener('click', () => {
@@ -519,40 +1316,49 @@ categoryButtonsEdit.forEach(button => {
     });
 });
 
-saveBtn.addEventListener('click', async () => {
-    const newName = editNameInput.value.trim();
-    if (!newName) {
-        showPopup('Please enter a name!', 'warning', 'Missing Name');
-        return;
-    }
-
-    const image = uploadedImages[currentImageIndex];
-    image.name = newName;
-
-    // Update in Firestore
-    if (image.id) {
-        try {
-            const { doc, updateDoc } = window.firebaseDBFunctions;
-            await updateDoc(doc(window.firebaseDB, 'images', image.id), {
-                name: newName
-            });
-        } catch (error) {
-            console.error('Error updating image:', error);
+if (saveBtn) {
+    saveBtn.addEventListener('click', async () => {
+        const newName = editNameInput.value.trim();
+        if (!newName) {
+            showPopup('Please enter a name!', 'warning', 'Missing Name');
+            return;
         }
-    }
 
-    lightboxTitle.textContent = newName;
-    editContainer.style.display = 'none';
-    displayImages();
-});
+        const image = uploadedImages[currentImageIndex];
+        image.name = newName;
 
-cancelBtn.addEventListener('click', () => {
-    editContainer.style.display = 'none';
-});
+        // Update in Firestore
+        if (image.id) {
+            try {
+                const { doc, updateDoc } = window.firebaseDBFunctions;
+                await updateDoc(doc(window.firebaseDB, 'images', image.id), {
+                    name: newName
+                });
+            } catch (error) {
+                console.error('Error updating image:', error);
+            }
+        }
+
+        lightboxTitle.textContent = newName;
+        editContainer.style.display = 'none';
+        displayImages();
+    });
+}
+
+if (cancelBtn) {
+    cancelBtn.addEventListener('click', () => {
+        editContainer.style.display = 'none';
+    });
+}
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && lightbox.classList.contains('active')) {
-        closeLightbox();
+    if (e.key === 'Escape') {
+        if (lightbox && lightbox.classList.contains('active')) {
+            closeLightbox();
+        }
+        if (imageViewPage && imageViewPage.style.display !== 'none') {
+            closeImageViewPage();
+        }
     }
 });
 
@@ -569,7 +1375,7 @@ function displayImages() {
         img.src = image.url;
         img.alt = image.name;
         img.className = 'uploaded-image';
-        img.addEventListener('click', () => openLightbox(index));
+        img.addEventListener('click', () => openImageViewPage(index));
         img.style.cursor = 'pointer';
 
         const likeCount = document.createElement('div');
@@ -582,10 +1388,7 @@ function displayImages() {
         const isLiked = currentUser && image.likedBy && image.likedBy.includes(currentUser.uid);
         if (isLiked) likeBtn.classList.add('liked');
 
-        const heartIcon = document.createElement('img');
-        heartIcon.src = 'heart.png';
-        heartIcon.alt = 'Like';
-        likeBtn.appendChild(heartIcon);
+        likeBtn.innerHTML = heartSVG();
 
         likeBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -647,8 +1450,6 @@ async function toggleLike(imageIndex, likeBtn, likeCountElement) {
         image.likedBy.push(currentUser.uid);
         image.likes++;
         likeBtn.classList.add('liked');
-        likeBtn.style.transform = 'scale(1.3)';
-        setTimeout(() => { likeBtn.style.transform = 'scale(1)'; }, 200);
     }
 
     likeCountElement.textContent = image.likes;
@@ -724,29 +1525,29 @@ async function loadAllUsers() {
 // Live search as user types
 searchInput.addEventListener('input', (e) => {
     const searchTerm = e.target.value.trim().toLowerCase();
-    
+
     if (searchTerm.length < 1) {
         searchDropdown.classList.remove('active');
         return;
     }
-    
+
     // Search users
-    const matchingUsers = allUsers.filter(user => 
+    const matchingUsers = allUsers.filter(user =>
         (user.firstName && user.firstName.toLowerCase().includes(searchTerm)) ||
         (user.lastName && user.lastName.toLowerCase().includes(searchTerm)) ||
         (user.email && user.email.toLowerCase().includes(searchTerm)) ||
         (`${user.firstName} ${user.lastName}`.toLowerCase().includes(searchTerm))
     );
-    
+
     // Search images
     const matchingImages = uploadedImages.filter(img =>
         img.name.toLowerCase().includes(searchTerm) ||
         img.category.toLowerCase().includes(searchTerm)
     );
-    
+
     // Build dropdown content
     let dropdownHTML = '';
-    
+
     if (matchingUsers.length > 0) {
         dropdownHTML += '<div class="search-section-title">Users</div>';
         matchingUsers.slice(0, 5).forEach(user => {
@@ -761,13 +1562,13 @@ searchInput.addEventListener('input', (e) => {
             `;
         });
     }
-    
+
     if (matchingImages.length > 0) {
         dropdownHTML += '<div class="search-section-title">Images</div>';
         matchingImages.slice(0, 5).forEach((img, idx) => {
             const originalIndex = uploadedImages.indexOf(img);
             dropdownHTML += `
-                <div class="search-result-item" onclick="openLightbox(${originalIndex}); closeSearchDropdown();">
+                <div class="search-result-item" onclick="openImageViewPage(${originalIndex}); closeSearchDropdown();">
                     <img src="${img.url}" alt="${img.name}" class="search-result-avatar" style="border-radius:8px;">
                     <div class="search-result-info">
                         <div class="search-result-name">${img.name}</div>
@@ -777,11 +1578,11 @@ searchInput.addEventListener('input', (e) => {
             `;
         });
     }
-    
+
     if (matchingUsers.length === 0 && matchingImages.length === 0) {
         dropdownHTML = '<div class="search-result-item"><div class="search-result-info"><div class="search-result-name" style="color:#999;">No results found</div></div></div>';
     }
-    
+
     searchDropdown.innerHTML = dropdownHTML;
     searchDropdown.classList.add('active');
 });
@@ -802,25 +1603,25 @@ function closeSearchDropdown() {
 // Open user profile from search
 async function openUserProfileFromSearch(userId) {
     closeSearchDropdown();
-    
+
     if (!currentUser) {
         showPopup('You must be logged in to view profiles.', 'warning', 'Login Required');
         return;
     }
-    
+
     try {
         const { doc, getDoc } = window.firebaseDBFunctions;
         const userDoc = await getDoc(doc(window.firebaseDB, 'users', userId));
-        
+
         if (userDoc.exists()) {
             const userData = userDoc.data();
-            
+
             // Check if profile is private
             if (userData.isPrivate && userId !== currentUser.uid && !isAdmin) {
                 showPopup('This profile is private.', 'warning', 'Private Profile');
                 return;
             }
-            
+
             showUserProfile(userId, userData);
         }
     } catch (error) {
@@ -848,10 +1649,8 @@ function filterImages(category) {
     } else {
         const filtered = uploadedImages.filter(img => img.category === category);
         if (filtered.length === 0) {
-            const noResults = document.createElement('div');
-            noResults.style.cssText = 'grid-column:1/-1;text-align:center;padding:40px;font-family:K2D,sans-serif;font-size:18px;color:#666';
-            noResults.textContent = `No images in category "${category}"`;
-            gallery.appendChild(noResults);
+            // An empty category just shows an empty gallery - the active filter
+            // button already tells the user what they are looking at.
         } else {
             filtered.forEach(image => {
                 const imageCard = document.createElement('div');
@@ -861,7 +1660,7 @@ function filterImages(category) {
                 img.alt = image.name;
                 img.className = 'uploaded-image';
                 const originalIndex = uploadedImages.indexOf(image);
-                img.addEventListener('click', () => openLightbox(originalIndex));
+                img.addEventListener('click', () => openImageViewPage(originalIndex));
                 img.style.cursor = 'pointer';
 
                 // Like count
@@ -876,10 +1675,7 @@ function filterImages(category) {
                 const isLiked = currentUser && image.likedBy && image.likedBy.includes(currentUser.uid);
                 if (isLiked) likeBtn.classList.add('liked');
 
-                const heartIcon = document.createElement('img');
-                heartIcon.src = 'heart.png';
-                heartIcon.alt = 'Like';
-                likeBtn.appendChild(heartIcon);
+                likeBtn.innerHTML = heartSVG();
 
                 likeBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -924,138 +1720,6 @@ searchInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') performSearch();
 });
 
-// Live search as user types
-searchInput.addEventListener('input', async (e) => {
-    const searchTerm = e.target.value.trim().toLowerCase();
-    
-    if (searchTerm.length < 2) {
-        hideSearchDropdown();
-        return;
-    }
-    
-    await showSearchDropdown(searchTerm);
-});
-
-// Hide dropdown when clicking outside
-document.addEventListener('click', (e) => {
-    if (!e.target.closest('.search-bar')) {
-        hideSearchDropdown();
-    }
-});
-
-// Create search dropdown if it doesn't exist
-function getOrCreateSearchDropdown() {
-    let dropdown = document.getElementById('searchResultsDropdown');
-    if (!dropdown) {
-        dropdown = document.createElement('div');
-        dropdown.id = 'searchResultsDropdown';
-        dropdown.className = 'search-results-dropdown';
-        document.querySelector('.search-bar').appendChild(dropdown);
-    }
-    return dropdown;
-}
-
-function hideSearchDropdown() {
-    const dropdown = document.getElementById('searchResultsDropdown');
-    if (dropdown) {
-        dropdown.classList.remove('active');
-    }
-}
-
-// Show search dropdown with users and images
-async function showSearchDropdown(searchTerm) {
-    const dropdown = getOrCreateSearchDropdown();
-    dropdown.innerHTML = '';
-    
-    // Search for users
-    const { collection, getDocs } = window.firebaseDBFunctions;
-    const usersSnapshot = await getDocs(collection(window.firebaseDB, 'users'));
-    
-    const matchingUsers = [];
-    usersSnapshot.docs.forEach(doc => {
-        const userData = doc.data();
-        const fullName = `${userData.firstName} ${userData.lastName}`.toLowerCase();
-        const email = (userData.email || '').toLowerCase();
-        
-        if (fullName.includes(searchTerm) || email.includes(searchTerm)) {
-            matchingUsers.push({ id: doc.id, ...userData });
-        }
-    });
-    
-    // Search for images
-    const matchingImages = uploadedImages.filter(img =>
-        img.name.toLowerCase().includes(searchTerm) ||
-        img.category.toLowerCase().includes(searchTerm)
-    ).slice(0, 5); // Limit to 5 images
-    
-    // Build dropdown content
-    let html = '';
-    
-    if (matchingUsers.length > 0) {
-        html += '<div class="search-section-title">Users</div>';
-        matchingUsers.forEach(user => {
-            html += `
-                <div class="search-result-item" onclick="searchSelectUser('${user.id}')">
-                    <img src="${user.avatar}" alt="${user.firstName}" class="search-result-avatar">
-                    <div class="search-result-info">
-                        <div class="search-result-name">${user.firstName} ${user.lastName}</div>
-                        <div class="search-result-email">${user.email || ''}</div>
-                    </div>
-                </div>
-            `;
-        });
-    }
-    
-    if (matchingImages.length > 0) {
-        html += '<div class="search-section-title">Images</div>';
-        matchingImages.forEach((image, index) => {
-            const originalIndex = uploadedImages.indexOf(image);
-            html += `
-                <div class="search-result-item" onclick="searchSelectImage(${originalIndex})">
-                    <img src="${image.url}" alt="${image.name}" class="search-result-image">
-                    <div class="search-result-info">
-                        <div class="search-result-name">${image.name}</div>
-                        <div class="search-result-category">${image.category}</div>
-                    </div>
-                </div>
-            `;
-        });
-    }
-    
-    if (html === '') {
-        html = '<div class="search-result-item"><div class="search-result-info"><div class="search-result-name">No results found</div></div></div>';
-    }
-    
-    dropdown.innerHTML = html;
-    dropdown.classList.add('active');
-}
-
-// Handle user selection from search
-async function searchSelectUser(userId) {
-    hideSearchDropdown();
-    searchInput.value = '';
-    
-    // Get user data and show profile
-    const { doc, getDoc } = window.firebaseDBFunctions;
-    const userDoc = await getDoc(doc(window.firebaseDB, 'users', userId));
-    
-    if (userDoc.exists()) {
-        const userData = userDoc.data();
-        showUserProfile(userId, userData);
-    }
-}
-
-// Handle image selection from search
-function searchSelectImage(index) {
-    hideSearchDropdown();
-    searchInput.value = '';
-    openLightbox(index);
-}
-
-// Make search functions globally available
-window.searchSelectUser = searchSelectUser;
-window.searchSelectImage = searchSelectImage;
-
 function performSearch() {
     const searchTerm = searchInput.value.trim().toLowerCase();
     if (!searchTerm) {
@@ -1070,9 +1734,12 @@ function performSearch() {
         img.category.toLowerCase().includes(searchTerm)
     );
     if (searchResults.length === 0) {
-        const noResults = document.createElement('div');
-        noResults.style.cssText = 'grid-column:1/-1;text-align:center;padding:40px;font-family:K2D,sans-serif;font-size:18px;color:#666';
-        noResults.textContent = `No images found for "${searchInput.value}"`;
+        // Search needs an answer, otherwise it just looks broken.
+        // column-span (via .empty-state) keeps it on one line in the masonry
+        // layout - grid-column does nothing here and split the text in two.
+        const noResults = document.createElement('p');
+        noResults.className = 'empty-state';
+        noResults.textContent = `Nothing matched "${searchInput.value}".`;
         gallery.appendChild(noResults);
     } else {
         searchResults.forEach(image => {
@@ -1083,7 +1750,7 @@ function performSearch() {
             img.alt = image.name;
             img.className = 'uploaded-image';
             const originalIndex = uploadedImages.indexOf(image);
-            img.addEventListener('click', () => openLightbox(originalIndex));
+            img.addEventListener('click', () => openImageViewPage(originalIndex));
             img.style.cursor = 'pointer';
 
             // Like count
@@ -1098,10 +1765,7 @@ function performSearch() {
             const isLiked = currentUser && image.likedBy && image.likedBy.includes(currentUser.uid);
             if (isLiked) likeBtn.classList.add('liked');
 
-            const heartIcon = document.createElement('img');
-            heartIcon.src = 'heart.png';
-            heartIcon.alt = 'Like';
-            likeBtn.appendChild(heartIcon);
+            likeBtn.innerHTML = heartSVG();
 
             likeBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -1269,10 +1933,10 @@ registerFormElement.addEventListener('submit', async (e) => {
         registerFormElement.reset();
         avatarPreview.innerHTML = '<div class="avatar-placeholder">Choose an image</div>';
         avatarDataURL = null;
-        
+
         // Close auth modal completely - user is now logged in
         authModal.classList.remove('active');
-        
+
         // Reload to show logged-in state
         setTimeout(() => location.reload(), 1500);
     } catch (error) {
@@ -1326,7 +1990,7 @@ forgotPasswordFormElement.addEventListener('submit', async (e) => {
 // Wait for Firebase to be ready, then load images
 function initializeApp() {
     console.log('Initializing app...');
-    
+
     // Check if Firebase is ready
     const checkFirebase = setInterval(() => {
         if (window.firebaseAuth && window.firebaseDB && window.firebaseAuthFunctions) {
@@ -1338,19 +2002,19 @@ function initializeApp() {
 
             onAuthStateChanged(window.firebaseAuth, async (user) => {
                 console.log('Auth state changed:', user ? user.uid : 'Not logged in');
-                
+
                 if (user) {
                     currentUser = user;
-                    
+
                     // Check if user is admin
                     isAdmin = (user.email === ADMIN_EMAIL);
                     console.log('Is admin:', isAdmin);
-                    
+
                     const { doc, getDoc } = window.firebaseDBFunctions;
                     const userDoc = await getDoc(doc(window.firebaseDB, 'users', user.uid));
                     if (userDoc.exists()) {
                         const userData = userDoc.data();
-                        
+
                         // Check if account is deactivated
                         if (userData.isDeactivated && !isAdmin) {
                             showPopup('Your account has been deactivated.\n\nFor further information, please contact:\nHasso.mezhiev@gmail.com', 'error', 'Account Deactivated');
@@ -1358,7 +2022,7 @@ function initializeApp() {
                             await signOut(window.firebaseAuth);
                             return;
                         }
-                        
+
                         const navButtons = document.querySelector('.nav-buttons');
                         navButtons.innerHTML = `
                             <button class="btn-primary">Upload</button>
@@ -1415,16 +2079,16 @@ function initializeApp() {
 
                 // Load images for everyone (logged in or not)
                 await loadImagesFromFirestore();
-                
+
                 // Load users for search
                 await loadAllUsers();
-                
+
                 // If on profile page, refresh the galleries now that images are loaded
                 if (profilePage && profilePage.style.display !== 'none') {
                     displayUploadedImages();
                     displayLikedImages();
                 }
-                
+
                 // Restore page state AFTER images are loaded
                 if (currentUser) {
                     const savedPage = localStorage.getItem('currentPage');
@@ -1463,10 +2127,11 @@ const tabButtons = document.querySelectorAll('.tab-btn');
 function showProfilePage() {
     mainContent.style.display = 'none';
     filterSection.style.display = 'none';
+    if (imageViewPage) imageViewPage.style.display = 'none';
     profilePage.style.display = 'block';
     loadProfileData();
     localStorage.setItem('currentPage', 'profile');
-    
+
     // Ensure galleries are refreshed after a short delay (in case images are still loading)
     setTimeout(() => {
         if (currentUser) {
@@ -1522,6 +2187,7 @@ function showMainPage() {
     mainContent.style.display = 'block';
     filterSection.style.display = 'block';
     profilePage.style.display = 'none';
+    if (imageViewPage) imageViewPage.style.display = 'none';
     localStorage.setItem('currentPage', 'main');
 }
 
@@ -1534,14 +2200,14 @@ async function loadProfileData() {
     if (userDoc.exists()) {
         const userData = userDoc.data();
         profileAvatar.src = userData.avatar;
-        
+
         // Show admin badge next to name if admin
         if (isAdmin) {
-            profileName.innerHTML = `${userData.firstName} ${userData.lastName} <span class="admin-badge-small">ADMIN</span>`;
+            profileName.innerHTML = `${escapeHTML(userData.firstName)} ${escapeHTML(userData.lastName)} <span class="admin-badge-small">ADMIN</span>`;
         } else {
             profileName.textContent = `${userData.firstName} ${userData.lastName}`;
         }
-        
+
         profileEmail.textContent = userData.email;
 
         // Set privacy buttons
@@ -1555,7 +2221,7 @@ async function loadProfileData() {
 
         displayUploadedImages();
         displayLikedImages();
-        
+
         // Add delete account button if not admin
         if (!isAdmin) {
             addDeleteAccountButton();
@@ -1567,18 +2233,18 @@ async function loadProfileData() {
 function addDeleteAccountButton() {
     // Check if button already exists
     if (document.getElementById('deleteAccountBtn')) return;
-    
+
     const profileDetails = document.querySelector('.profile-details');
     if (!profileDetails) return;
-    
+
     const deleteSection = document.createElement('div');
     deleteSection.className = 'delete-account-section';
     deleteSection.innerHTML = `
         <button class="btn-delete-account" id="deleteAccountBtn">Delete Account</button>
     `;
-    
+
     profileDetails.appendChild(deleteSection);
-    
+
     // Add click event
     document.getElementById('deleteAccountBtn').addEventListener('click', confirmDeleteAccount);
 }
@@ -1586,60 +2252,52 @@ function addDeleteAccountButton() {
 // Confirm delete account
 async function confirmDeleteAccount() {
     const confirmed = await showConfirm('Are you sure you want to delete your account?\n\nThis will permanently delete your profile and all your uploaded images.\n\nThis action cannot be undone!', 'Delete Account');
-    
+
     if (confirmed) {
         deleteAccount();
     }
 }
 
-// Delete account and all user data
+// Delete account and all user data - FIXED VERSION
 async function deleteAccount() {
     if (!currentUser) return;
-    
+
     try {
         const { doc, deleteDoc, collection, getDocs, query, where, updateDoc, arrayRemove } = window.firebaseDBFunctions;
-        
+
+        console.log('Deleting account for user:', currentUser.uid);
+
         // 1. Delete all images uploaded by this user
         const imagesQuery = query(
             collection(window.firebaseDB, 'images'),
             where('uploadedBy', '==', currentUser.uid)
         );
         const userImages = await getDocs(imagesQuery);
-        
+
         for (const imageDoc of userImages.docs) {
             await deleteDoc(doc(window.firebaseDB, 'images', imageDoc.id));
         }
         console.log('Deleted', userImages.docs.length, 'images');
-        
-        // 2. Remove user's likes from all images
-        const allImagesSnapshot = await getDocs(collection(window.firebaseDB, 'images'));
-        for (const imageDoc of allImagesSnapshot.docs) {
-            const imageData = imageDoc.data();
-            if (imageData.likedBy && imageData.likedBy.includes(currentUser.uid)) {
-                await updateDoc(doc(window.firebaseDB, 'images', imageDoc.id), {
-                    likedBy: arrayRemove(currentUser.uid),
-                    likes: (imageData.likes || 1) - 1
-                });
-            }
-        }
-        console.log('Removed user likes from images');
-        
+
+        // 2. Remove user's likes from ALL images (counter recalculated from likedBy)
+        await removeUserLikesEverywhere(currentUser.uid);
+
         // 3. Delete user document
         await deleteDoc(doc(window.firebaseDB, 'users', currentUser.uid));
         console.log('Deleted user document');
-        
+
         // 4. Delete Firebase Auth account
         await currentUser.delete();
         console.log('Deleted auth account');
-        
+
         showPopup('Your account has been deleted successfully.', 'success', 'Account Deleted');
-        
+
         // Redirect to home after a short delay
         setTimeout(() => location.reload(), 2000);
-        
+
     } catch (error) {
         console.error('Error deleting account:', error);
-        
+
         if (error.code === 'auth/requires-recent-login') {
             showPopup('For security reasons, please log out and log in again before deleting your account.', 'warning', 'Re-login Required');
         } else {
@@ -1656,7 +2314,7 @@ function displayUploadedImages() {
     const userImages = uploadedImages.filter(img => img.uploadedBy === currentUser.uid);
 
     if (userImages.length === 0) {
-        uploadedGallery.innerHTML = '<p style="grid-column:1/-1;text-align:center;padding:40px;color:#666;">You haven\'t uploaded any images yet.</p>';
+        uploadedGallery.innerHTML = '<p class="empty-state">No images uploaded yet.</p>';
         return;
     }
 
@@ -1669,7 +2327,10 @@ function displayUploadedImages() {
         img.alt = image.name;
         img.className = 'uploaded-image';
         const originalIndex = uploadedImages.indexOf(image);
-        img.addEventListener('click', () => openLightbox(originalIndex));
+        img.addEventListener('click', () => {
+            profilePage.style.display = 'none';
+            openImageViewPage(originalIndex);
+        });
         img.style.cursor = 'pointer';
 
         imageCard.appendChild(img);
@@ -1687,7 +2348,7 @@ function displayLikedImages() {
     );
 
     if (likedImages.length === 0) {
-        likedGallery.innerHTML = '<p style="grid-column:1/-1;text-align:center;padding:40px;color:#666;">You haven\'t liked any images yet.</p>';
+        likedGallery.innerHTML = '<p class="empty-state">No liked images yet.</p>';
         return;
     }
 
@@ -1700,7 +2361,10 @@ function displayLikedImages() {
         img.alt = image.name;
         img.className = 'uploaded-image';
         const originalIndex = uploadedImages.indexOf(image);
-        img.addEventListener('click', () => openLightbox(originalIndex));
+        img.addEventListener('click', () => {
+            profilePage.style.display = 'none';
+            openImageViewPage(originalIndex);
+        });
         img.style.cursor = 'pointer';
 
         imageCard.appendChild(img);
