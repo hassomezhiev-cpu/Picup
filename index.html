@@ -4,6 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#0d0d0f">
     <title>PicUp - Share your pictures</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -12,12 +14,12 @@
 
     <!-- Loading overlay -->
     <div id="loadingOverlay"
-        style="position:fixed;top:0;left:0;width:100%;height:100%;background:#fff;z-index:99999;display:flex;align-items:center;justify-content:center;">
+        style="position:fixed;top:0;left:0;width:100%;height:100%;background:#0d0d0f;z-index:99999;display:flex;align-items:center;justify-content:center;">
         <div style="text-align:center;">
             <div
-                style="width:50px;height:50px;border:5px solid #f3f3f3;border-top:5px solid #1a1a1a;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 20px;">
+                style="width:50px;height:50px;border:5px solid #26262c;border-top:5px solid #f2f2f5;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 20px;">
             </div>
-            <p style="font-family:'K2D',sans-serif;font-size:18px;color:#666;">Loading...</p>
+            <p style="font-family:'K2D',sans-serif;font-size:18px;color:#9a9aa5;">Loading...</p>
         </div>
     </div>
 
@@ -36,7 +38,7 @@
     <!-- NAVBAR -->
     <nav class="navbar">
         <div class="nav-container">
-            <div class="logo">
+            <div class="logo" onclick="goToGallery()" style="cursor: pointer;">
                 <img src="camera.png" alt="PicUp" class="camera-icon">
                 <span class="logo-text">PicUp</span>
             </div>
@@ -63,7 +65,7 @@
             <button class="filter-btn">Food</button>
             <button class="filter-btn">Art</button>
             <button class="filter-btn">Fashion</button>
-            <button class="filter-btn">Travel</button>
+            <button class="filter-btn">Games</button>
             <button class="filter-btn">Sports</button>
         </div>
     </section>
@@ -72,6 +74,9 @@
     <main class="gallery-container">
         <div class="gallery"></div>
     </main>
+
+    <!-- IMAGE VIEW PAGE (Pinterest style) -->
+    <div class="image-view-page" id="imageViewPage" style="display: none;"></div>
 
     <!-- PROFILE PAGE -->
     <div class="profile-page" id="profilePage" style="display: none;">
@@ -110,7 +115,7 @@
         </div>
     </div>
 
-    <!-- LIGHTBOX MODAL -->
+    <!-- LIGHTBOX MODAL (kept for compatibility) -->
     <div class="lightbox" id="lightbox">
         <div class="lightbox-overlay"></div>
         <div class="lightbox-content">
@@ -154,7 +159,7 @@
                     <button class="category-option" data-category="Food">Food</button>
                     <button class="category-option" data-category="Art">Art</button>
                     <button class="category-option" data-category="Fashion">Fashion</button>
-                    <button class="category-option" data-category="Travel">Travel</button>
+                    <button class="category-option" data-category="Games">Games</button>
                     <button class="category-option" data-category="Sports">Sports</button>
                 </div>
             </div>
@@ -272,7 +277,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, addDoc, getDocs, query, where, deleteDoc, arrayRemove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, addDoc, getDocs, query, where, deleteDoc, arrayRemove, arrayUnion } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         // CORRECT Firebase configuration from Firebase Console
         const firebaseConfig = {
@@ -309,7 +314,8 @@
             query,
             where,
             deleteDoc,
-            arrayRemove
+            arrayRemove,
+            arrayUnion
         };
     </script>
 
