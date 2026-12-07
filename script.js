@@ -6,14 +6,14 @@ function showPopup(message, type = 'info', title = '') {
     const popupMessage = document.getElementById('popupMessage');
     const popupBtn = document.getElementById('popupBtn');
     const popupCancelBtn = document.getElementById('popupCancelBtn');
-
+    
     // Hide cancel button for regular popups
     popupCancelBtn.style.display = 'none';
     popupBtn.textContent = 'OK';
-
+    
     // Set icon based on type
     popupIcon.className = 'custom-popup-icon ' + type;
-    switch (type) {
+    switch(type) {
         case 'success':
             popupIcon.textContent = '✓';
             popupTitle.textContent = title || 'Success!';
@@ -30,17 +30,17 @@ function showPopup(message, type = 'info', title = '') {
             popupIcon.textContent = 'i';
             popupTitle.textContent = title || 'Notice';
     }
-
+    
     popupMessage.textContent = message;
     popup.classList.add('active');
     document.body.style.overflow = 'hidden';
-
+    
     // Close handlers
     const closePopup = () => {
         popup.classList.remove('active');
         document.body.style.overflow = 'auto';
     };
-
+    
     popupBtn.onclick = closePopup;
     popup.querySelector('.custom-popup-overlay').onclick = closePopup;
 }
@@ -54,26 +54,26 @@ function showConfirm(message, title = 'Confirm') {
         const popupMessage = document.getElementById('popupMessage');
         const popupBtn = document.getElementById('popupBtn');
         const popupCancelBtn = document.getElementById('popupCancelBtn');
-
+        
         // Show cancel button for confirm dialogs
         popupCancelBtn.style.display = 'block';
         popupBtn.textContent = 'Yes';
-
+        
         // Set warning style
         popupIcon.className = 'custom-popup-icon warning';
         popupIcon.textContent = '!';
         popupTitle.textContent = title;
         popupMessage.textContent = message;
-
+        
         popup.classList.add('active');
         document.body.style.overflow = 'hidden';
-
+        
         const closePopup = (result) => {
             popup.classList.remove('active');
             document.body.style.overflow = 'auto';
             resolve(result);
         };
-
+        
         popupBtn.onclick = () => closePopup(true);
         popupCancelBtn.onclick = () => closePopup(false);
         popup.querySelector('.custom-popup-overlay').onclick = () => closePopup(false);
@@ -279,11 +279,11 @@ async function uploadImage(file, name, category) {
 async function loadImagesFromFirestore() {
     console.log('Loading images from Firestore...');
     console.log('Current user:', currentUser ? currentUser.uid : 'Not logged in');
-
+    
     try {
         const { collection, getDocs } = window.firebaseDBFunctions;
         const querySnapshot = await getDocs(collection(window.firebaseDB, 'images'));
-
+        
         console.log('Found', querySnapshot.docs.length, 'images in database');
 
         uploadedImages = [];
@@ -339,21 +339,21 @@ let currentViewingImage = null;
 async function openImageViewPage(index) {
     const image = uploadedImages[index];
     currentViewingImage = image;
-
+    
     // Hide other pages
     document.querySelector('.gallery-container').style.display = 'none';
     document.querySelector('.filter-section').style.display = 'none';
     if (profilePage) profilePage.style.display = 'none';
-
+    
     // Show image view page
     imageViewPage.style.display = 'block';
     imageViewPage.innerHTML = '';
-
+    
     // Get uploader info
     let uploaderName = 'Anonymous';
     let uploaderAvatar = '';
     let uploaderId = image.uploadedBy;
-
+    
     if (image.uploadedBy && image.uploadedBy !== 'anonymous') {
         try {
             const { doc, getDoc } = window.firebaseDBFunctions;
@@ -367,18 +367,18 @@ async function openImageViewPage(index) {
             console.error('Error loading uploader:', error);
         }
     }
-
+    
     // Check if user has liked this image
     const isLiked = currentUser && image.likedBy && image.likedBy.includes(currentUser.uid);
-
+    
     // Check if user can edit (owner or admin)
     const canEdit = currentUser && (image.uploadedBy === currentUser.uid || isAdmin);
-
+    
     // Get related images (same category, excluding current)
-    const relatedImages = uploadedImages.filter(img =>
+    const relatedImages = uploadedImages.filter(img => 
         img.category === image.category && img.id !== image.id
     ).slice(0, 12);
-
+    
     // Build the page
     imageViewPage.innerHTML = `
         <div class="image-view-container">
@@ -462,8 +462,8 @@ async function openImageViewPage(index) {
                     <h2>More in ${escapeHTML(image.category)}</h2>
                     <div class="related-gallery">
                         ${relatedImages.map((relImg) => {
-        const relIndex = uploadedImages.indexOf(relImg);
-        return `
+                            const relIndex = uploadedImages.indexOf(relImg);
+                            return `
                                 <div class="related-image-card" onclick="openImageViewPage(${relIndex})">
                                     <img src="${relImg.url}" alt="${relImg.name}">
                                     <div class="related-image-info">
@@ -471,13 +471,13 @@ async function openImageViewPage(index) {
                                     </div>
                                 </div>
                             `;
-    }).join('')}
+                        }).join('')}
                     </div>
                 </div>
             ` : ''}
         </div>
     `;
-
+    
     // Scroll to top
     window.scrollTo(0, 0);
     localStorage.setItem('currentPage', 'imageView');
@@ -501,15 +501,15 @@ function goToGallery() {
     // Hide all pages
     if (imageViewPage) imageViewPage.style.display = 'none';
     if (profilePage) profilePage.style.display = 'none';
-
+    
     // Show gallery
     document.querySelector('.gallery-container').style.display = 'block';
     document.querySelector('.filter-section').style.display = 'block';
-
+    
     // Update localStorage
     localStorage.setItem('currentPage', 'main');
     localStorage.removeItem('currentImageId');
-
+    
     // Scroll to top
     window.scrollTo(0, 0);
 }
@@ -520,16 +520,16 @@ async function toggleImageViewLike() {
         showPopup('You must be logged in to like images!', 'warning', 'Login Required');
         return;
     }
-
+    
     const image = currentViewingImage;
     if (!image) return;
-
+    
     if (!image.likedBy) image.likedBy = [];
     if (!image.likes) image.likes = 0;
-
+    
     const likeBtn = document.getElementById('imageViewLikeBtn');
     const likeCount = document.getElementById('imageViewLikeCount');
-
+    
     const userLikedIndex = image.likedBy.indexOf(currentUser.uid);
     if (userLikedIndex > -1) {
         // Unlike
@@ -542,9 +542,9 @@ async function toggleImageViewLike() {
         image.likes++;
         likeBtn.classList.add('liked');
     }
-
+    
     likeCount.textContent = image.likes;
-
+    
     // Save to Firestore
     if (image.id) {
         try {
@@ -575,9 +575,9 @@ async function saveImageViewEdit() {
         showPopup('Please enter a name!', 'warning', 'Missing Name');
         return;
     }
-
+    
     currentViewingImage.name = newName;
-
+    
     // Update in Firestore
     if (currentViewingImage.id) {
         try {
@@ -589,7 +589,7 @@ async function saveImageViewEdit() {
             console.error('Error updating image:', error);
         }
     }
-
+    
     // Update title on page
     document.querySelector('.image-view-title').textContent = newName;
     closeImageViewEdit();
@@ -600,9 +600,9 @@ async function saveImageViewEdit() {
 async function deleteImageFromView() {
     const confirmed = await showConfirm('Are you sure you want to delete this image?', 'Delete Image');
     if (!confirmed) return;
-
+    
     const image = currentViewingImage;
-
+    
     // Delete from Firestore
     if (image.id) {
         try {
@@ -612,13 +612,13 @@ async function deleteImageFromView() {
             console.error('Error deleting from Firestore:', error);
         }
     }
-
+    
     // Delete from local array
     const index = uploadedImages.indexOf(image);
     if (index > -1) {
         uploadedImages.splice(index, 1);
     }
-
+    
     showPopup('Image deleted successfully!', 'success', 'Deleted');
     closeImageViewPage();
     displayImages();
@@ -630,20 +630,20 @@ async function viewUserProfileFromImageView(userId) {
         showPopup('You must be logged in to view profiles.', 'warning', 'Login Required');
         return;
     }
-
+    
     try {
         const { doc, getDoc } = window.firebaseDBFunctions;
         const userDoc = await getDoc(doc(window.firebaseDB, 'users', userId));
-
+        
         if (userDoc.exists()) {
             const userData = userDoc.data();
-
+            
             // Check if profile is private
             if (userData.isPrivate && userId !== currentUser.uid && !isAdmin) {
                 showPopup('This profile is private.', 'warning', 'Private Profile');
                 return;
             }
-
+            
             imageViewPage.style.display = 'none';
             showUserProfile(userId, userData);
         }
@@ -705,8 +705,8 @@ function renderComments() {
         return `
             <div class="comment-item">
                 ${comment.userAvatar
-                ? `<img src="${comment.userAvatar}" alt="" class="comment-avatar">`
-                : '<div class="comment-avatar comment-avatar-blank"></div>'}
+                    ? `<img src="${comment.userAvatar}" alt="" class="comment-avatar">`
+                    : '<div class="comment-avatar comment-avatar-blank"></div>'}
                 <div class="comment-body">
                     <div class="comment-meta">
                         <span class="comment-author">${escapeHTML(comment.userName || 'Unknown')}</span>
@@ -715,9 +715,9 @@ function renderComments() {
                     <p class="comment-text">${escapeHTML(comment.text)}</p>
                 </div>
                 ${canDelete
-                ? `<button class="comment-delete-btn" title="Delete comment"
+                    ? `<button class="comment-delete-btn" title="Delete comment"
                           onclick="deleteComment('${comment.id}')">&times;</button>`
-                : ''}
+                    : ''}
             </div>
         `;
     }).join('');
@@ -861,12 +861,12 @@ window.deleteComment = deleteComment;
 function openShareModal() {
     const image = currentViewingImage;
     if (!image) return;
-
+    
     // Get the share URL - use current page URL or construct one
     const shareUrl = window.location.href;
     const shareTitle = image.name;
     const shareText = `Kolla in "${image.name}" på PicUp!`;
-
+    
     // Create share modal
     const shareModal = document.createElement('div');
     shareModal.className = 'share-modal-overlay';
@@ -947,10 +947,10 @@ function openShareModal() {
             </div>
         </div>
     `;
-
+    
     document.body.appendChild(shareModal);
     document.body.style.overflow = 'hidden';
-
+    
     // Close on overlay click
     shareModal.addEventListener('click', (e) => {
         if (e.target === shareModal) {
@@ -970,14 +970,14 @@ function closeShareModal() {
 function shareVia(platform) {
     const image = currentViewingImage;
     if (!image) return;
-
+    
     const shareUrl = encodeURIComponent(window.location.href);
     const shareTitle = encodeURIComponent(image.name);
     const shareText = encodeURIComponent(`Kolla in "${image.name}" på PicUp!`);
-
+    
     let url = '';
-
-    switch (platform) {
+    
+    switch(platform) {
         case 'whatsapp':
             url = `https://wa.me/?text=${shareText}%20${shareUrl}`;
             break;
@@ -1008,7 +1008,7 @@ function shareVia(platform) {
             });
             return;
     }
-
+    
     if (url) {
         window.open(url, '_blank', 'width=600,height=400');
         closeShareModal();
@@ -1086,7 +1086,7 @@ async function viewUserProfile(userId) {
 function showUserProfile(userId, userData) {
     // Hide image view page if open
     if (imageViewPage) imageViewPage.style.display = 'none';
-
+    
     // Create modal overlay
     const profileModal = document.createElement('div');
     profileModal.className = 'user-profile-modal';
@@ -1094,7 +1094,7 @@ function showUserProfile(userId, userData) {
 
     const userImages = uploadedImages.filter(img => img.uploadedBy === userId);
     const imageCount = userImages.length;
-
+    
     // Admin controls HTML - both Deactivate and Delete buttons
     const adminControls = isAdmin && userId !== currentUser.uid ? `
         <div class="admin-controls">
@@ -1158,13 +1158,13 @@ async function toggleUserDeactivation(userId, currentlyDeactivated) {
         showPopup('Only admin can do this!', 'error', 'Access Denied');
         return;
     }
-
+    
     try {
         const { doc, updateDoc } = window.firebaseDBFunctions;
         await updateDoc(doc(window.firebaseDB, 'users', userId), {
             isDeactivated: !currentlyDeactivated
         });
-
+        
         showPopup(currentlyDeactivated ? 'Account has been activated!' : 'Account has been deactivated!', 'success', currentlyDeactivated ? 'Activated' : 'Deactivated');
         closeUserProfile();
     } catch (error) {
@@ -1221,42 +1221,42 @@ async function deleteUserAccount(userId) {
         showPopup('Only admin can do this!', 'error', 'Access Denied');
         return;
     }
-
+    
     const confirmed = await showConfirm('Are you sure you want to DELETE this account?\n\nThis will permanently delete the user profile and all their uploaded images.\n\nThis action cannot be undone!', 'Delete Account');
-
+    
     if (!confirmed) return;
-
+    
     try {
         const { doc, deleteDoc, collection, getDocs, query, where, updateDoc, arrayRemove } = window.firebaseDBFunctions;
-
+        
         console.log('Admin deleting user:', userId);
-
+        
         // 1. Delete all images uploaded by this user
         const imagesQuery = query(
             collection(window.firebaseDB, 'images'),
             where('uploadedBy', '==', userId)
         );
         const userImages = await getDocs(imagesQuery);
-
+        
         for (const imageDoc of userImages.docs) {
             await deleteDoc(doc(window.firebaseDB, 'images', imageDoc.id));
         }
         console.log('Deleted', userImages.docs.length, 'images');
-
+        
         // 2. Remove user's likes from ALL images (counter recalculated from likedBy)
         await removeUserLikesEverywhere(userId);
-
+        
         // 3. Delete user document
         await deleteDoc(doc(window.firebaseDB, 'users', userId));
         console.log('Deleted user document');
-
+        
         showPopup('Account deleted successfully!', 'success', 'Deleted');
         closeUserProfile();
-
+        
         // Reload images
         await loadImagesFromFirestore();
         await loadAllUsers();
-
+        
     } catch (error) {
         console.error('Error deleting user:', error);
         showPopup('Could not delete user: ' + error.message, 'error', 'Error');
@@ -1469,15 +1469,33 @@ async function toggleLike(imageIndex, likeBtn, likeCountElement) {
     }
 }
 
+// How many columns the masonry layout is actually rendering right now.
+// Read from the live computed style so it follows the CSS breakpoints
+// instead of being guessed at in two places.
+function getGalleryColumns() {
+    const value = window.getComputedStyle(gallery).columnCount;
+    const columns = parseInt(value, 10);
+    // columnCount is 'auto' in a few browsers, which parses to NaN
+    return Number.isNaN(columns) ? 4 : columns;
+}
+
 function showPlaceholders() {
-    // Add placeholder cards for visual grid - always show at least 24 total cards
-    const totalImages = uploadedImages.length;
-    const minCards = 24;
-    const placeholdersNeeded = Math.max(0, minCards - totalImages);
+    // A fixed 24 looked fine on a laptop and left a wide screen half empty.
+    // Fill the viewport instead: columns across, enough rows to reach the
+    // bottom plus one, so there is always something below the fold.
+    const columns = getGalleryColumns();
+    const cardHeight = 215; // 200px placeholder + 15px gap
+    const rows = Math.max(4, Math.ceil(window.innerHeight / cardHeight) + 1);
+    const minCards = columns * rows;
+
+    // Count what is actually on screen rather than uploadedImages.length,
+    // so this is also correct while a filter or a search is active.
+    const existing = gallery.querySelectorAll('.image-card:not(.is-placeholder)').length;
+    const placeholdersNeeded = Math.max(0, minCards - existing);
 
     for (let i = 0; i < placeholdersNeeded; i++) {
         const imageCard = document.createElement('div');
-        imageCard.className = 'image-card';
+        imageCard.className = 'image-card is-placeholder';
         const placeholder = document.createElement('div');
         placeholder.className = 'image-placeholder';
         placeholder.style.cursor = 'pointer';
@@ -1492,6 +1510,19 @@ function showPlaceholders() {
         gallery.appendChild(imageCard);
     }
 }
+
+// Resizing changes the column count, so the number of filler cards has to
+// change with it. Only the placeholders are touched - rebuilding the real
+// cards here would wipe out an active filter or search.
+let placeholderResizeTimer;
+window.addEventListener('resize', () => {
+    clearTimeout(placeholderResizeTimer);
+    placeholderResizeTimer = setTimeout(() => {
+        if (!gallery || gallery.offsetParent === null) return;
+        gallery.querySelectorAll('.image-card.is-placeholder').forEach(el => el.remove());
+        showPlaceholders();
+    }, 200);
+});
 
 // ========== FILTER & SEARCH ==========
 const filterButtons = document.querySelectorAll('.filter-btn');
@@ -1525,29 +1556,29 @@ async function loadAllUsers() {
 // Live search as user types
 searchInput.addEventListener('input', (e) => {
     const searchTerm = e.target.value.trim().toLowerCase();
-
+    
     if (searchTerm.length < 1) {
         searchDropdown.classList.remove('active');
         return;
     }
-
+    
     // Search users
-    const matchingUsers = allUsers.filter(user =>
+    const matchingUsers = allUsers.filter(user => 
         (user.firstName && user.firstName.toLowerCase().includes(searchTerm)) ||
         (user.lastName && user.lastName.toLowerCase().includes(searchTerm)) ||
         (user.email && user.email.toLowerCase().includes(searchTerm)) ||
         (`${user.firstName} ${user.lastName}`.toLowerCase().includes(searchTerm))
     );
-
+    
     // Search images
     const matchingImages = uploadedImages.filter(img =>
         img.name.toLowerCase().includes(searchTerm) ||
         img.category.toLowerCase().includes(searchTerm)
     );
-
+    
     // Build dropdown content
     let dropdownHTML = '';
-
+    
     if (matchingUsers.length > 0) {
         dropdownHTML += '<div class="search-section-title">Users</div>';
         matchingUsers.slice(0, 5).forEach(user => {
@@ -1562,7 +1593,7 @@ searchInput.addEventListener('input', (e) => {
             `;
         });
     }
-
+    
     if (matchingImages.length > 0) {
         dropdownHTML += '<div class="search-section-title">Images</div>';
         matchingImages.slice(0, 5).forEach((img, idx) => {
@@ -1578,11 +1609,11 @@ searchInput.addEventListener('input', (e) => {
             `;
         });
     }
-
+    
     if (matchingUsers.length === 0 && matchingImages.length === 0) {
         dropdownHTML = '<div class="search-result-item"><div class="search-result-info"><div class="search-result-name" style="color:#999;">No results found</div></div></div>';
     }
-
+    
     searchDropdown.innerHTML = dropdownHTML;
     searchDropdown.classList.add('active');
 });
@@ -1603,25 +1634,25 @@ function closeSearchDropdown() {
 // Open user profile from search
 async function openUserProfileFromSearch(userId) {
     closeSearchDropdown();
-
+    
     if (!currentUser) {
         showPopup('You must be logged in to view profiles.', 'warning', 'Login Required');
         return;
     }
-
+    
     try {
         const { doc, getDoc } = window.firebaseDBFunctions;
         const userDoc = await getDoc(doc(window.firebaseDB, 'users', userId));
-
+        
         if (userDoc.exists()) {
             const userData = userDoc.data();
-
+            
             // Check if profile is private
             if (userData.isPrivate && userId !== currentUser.uid && !isAdmin) {
                 showPopup('This profile is private.', 'warning', 'Private Profile');
                 return;
             }
-
+            
             showUserProfile(userId, userData);
         }
     } catch (error) {
@@ -1712,6 +1743,9 @@ function filterImages(category) {
                 gallery.appendChild(imageCard);
             });
         }
+
+        // Keep the grid looking the same whether a category has 0 images or 20
+        showPlaceholders();
     }
 }
 
@@ -1933,10 +1967,10 @@ registerFormElement.addEventListener('submit', async (e) => {
         registerFormElement.reset();
         avatarPreview.innerHTML = '<div class="avatar-placeholder">Choose an image</div>';
         avatarDataURL = null;
-
+        
         // Close auth modal completely - user is now logged in
         authModal.classList.remove('active');
-
+        
         // Reload to show logged-in state
         setTimeout(() => location.reload(), 1500);
     } catch (error) {
@@ -1990,7 +2024,7 @@ forgotPasswordFormElement.addEventListener('submit', async (e) => {
 // Wait for Firebase to be ready, then load images
 function initializeApp() {
     console.log('Initializing app...');
-
+    
     // Check if Firebase is ready
     const checkFirebase = setInterval(() => {
         if (window.firebaseAuth && window.firebaseDB && window.firebaseAuthFunctions) {
@@ -2002,19 +2036,19 @@ function initializeApp() {
 
             onAuthStateChanged(window.firebaseAuth, async (user) => {
                 console.log('Auth state changed:', user ? user.uid : 'Not logged in');
-
+                
                 if (user) {
                     currentUser = user;
-
+                    
                     // Check if user is admin
                     isAdmin = (user.email === ADMIN_EMAIL);
                     console.log('Is admin:', isAdmin);
-
+                    
                     const { doc, getDoc } = window.firebaseDBFunctions;
                     const userDoc = await getDoc(doc(window.firebaseDB, 'users', user.uid));
                     if (userDoc.exists()) {
                         const userData = userDoc.data();
-
+                        
                         // Check if account is deactivated
                         if (userData.isDeactivated && !isAdmin) {
                             showPopup('Your account has been deactivated.\n\nFor further information, please contact:\nHasso.mezhiev@gmail.com', 'error', 'Account Deactivated');
@@ -2022,7 +2056,7 @@ function initializeApp() {
                             await signOut(window.firebaseAuth);
                             return;
                         }
-
+                        
                         const navButtons = document.querySelector('.nav-buttons');
                         navButtons.innerHTML = `
                             <button class="btn-primary">Upload</button>
@@ -2079,16 +2113,16 @@ function initializeApp() {
 
                 // Load images for everyone (logged in or not)
                 await loadImagesFromFirestore();
-
+                
                 // Load users for search
                 await loadAllUsers();
-
+                
                 // If on profile page, refresh the galleries now that images are loaded
                 if (profilePage && profilePage.style.display !== 'none') {
                     displayUploadedImages();
                     displayLikedImages();
                 }
-
+                
                 // Restore page state AFTER images are loaded
                 if (currentUser) {
                     const savedPage = localStorage.getItem('currentPage');
@@ -2131,7 +2165,7 @@ function showProfilePage() {
     profilePage.style.display = 'block';
     loadProfileData();
     localStorage.setItem('currentPage', 'profile');
-
+    
     // Ensure galleries are refreshed after a short delay (in case images are still loading)
     setTimeout(() => {
         if (currentUser) {
@@ -2200,14 +2234,14 @@ async function loadProfileData() {
     if (userDoc.exists()) {
         const userData = userDoc.data();
         profileAvatar.src = userData.avatar;
-
+        
         // Show admin badge next to name if admin
         if (isAdmin) {
             profileName.innerHTML = `${escapeHTML(userData.firstName)} ${escapeHTML(userData.lastName)} <span class="admin-badge-small">ADMIN</span>`;
         } else {
             profileName.textContent = `${userData.firstName} ${userData.lastName}`;
         }
-
+        
         profileEmail.textContent = userData.email;
 
         // Set privacy buttons
@@ -2221,7 +2255,7 @@ async function loadProfileData() {
 
         displayUploadedImages();
         displayLikedImages();
-
+        
         // Add delete account button if not admin
         if (!isAdmin) {
             addDeleteAccountButton();
@@ -2233,18 +2267,18 @@ async function loadProfileData() {
 function addDeleteAccountButton() {
     // Check if button already exists
     if (document.getElementById('deleteAccountBtn')) return;
-
+    
     const profileDetails = document.querySelector('.profile-details');
     if (!profileDetails) return;
-
+    
     const deleteSection = document.createElement('div');
     deleteSection.className = 'delete-account-section';
     deleteSection.innerHTML = `
         <button class="btn-delete-account" id="deleteAccountBtn">Delete Account</button>
     `;
-
+    
     profileDetails.appendChild(deleteSection);
-
+    
     // Add click event
     document.getElementById('deleteAccountBtn').addEventListener('click', confirmDeleteAccount);
 }
@@ -2252,7 +2286,7 @@ function addDeleteAccountButton() {
 // Confirm delete account
 async function confirmDeleteAccount() {
     const confirmed = await showConfirm('Are you sure you want to delete your account?\n\nThis will permanently delete your profile and all your uploaded images.\n\nThis action cannot be undone!', 'Delete Account');
-
+    
     if (confirmed) {
         deleteAccount();
     }
@@ -2261,43 +2295,43 @@ async function confirmDeleteAccount() {
 // Delete account and all user data - FIXED VERSION
 async function deleteAccount() {
     if (!currentUser) return;
-
+    
     try {
         const { doc, deleteDoc, collection, getDocs, query, where, updateDoc, arrayRemove } = window.firebaseDBFunctions;
-
+        
         console.log('Deleting account for user:', currentUser.uid);
-
+        
         // 1. Delete all images uploaded by this user
         const imagesQuery = query(
             collection(window.firebaseDB, 'images'),
             where('uploadedBy', '==', currentUser.uid)
         );
         const userImages = await getDocs(imagesQuery);
-
+        
         for (const imageDoc of userImages.docs) {
             await deleteDoc(doc(window.firebaseDB, 'images', imageDoc.id));
         }
         console.log('Deleted', userImages.docs.length, 'images');
-
+        
         // 2. Remove user's likes from ALL images (counter recalculated from likedBy)
         await removeUserLikesEverywhere(currentUser.uid);
-
+        
         // 3. Delete user document
         await deleteDoc(doc(window.firebaseDB, 'users', currentUser.uid));
         console.log('Deleted user document');
-
+        
         // 4. Delete Firebase Auth account
         await currentUser.delete();
         console.log('Deleted auth account');
-
+        
         showPopup('Your account has been deleted successfully.', 'success', 'Account Deleted');
-
+        
         // Redirect to home after a short delay
         setTimeout(() => location.reload(), 2000);
-
+        
     } catch (error) {
         console.error('Error deleting account:', error);
-
+        
         if (error.code === 'auth/requires-recent-login') {
             showPopup('For security reasons, please log out and log in again before deleting your account.', 'warning', 'Re-login Required');
         } else {
